@@ -79,6 +79,20 @@ not an option of the list.
   Home and End go to the first and last enabled options; Enter and Space
   pick the focused option; Escape and Tab close the list.
 
+### Open state
+
+`on-open-change` is called with `true` when the list opens and with `false`
+when it closes, however it closes (a choice, Escape, a click outside) or when
+the select unmounts while open. Use it when a parent needs to know that the
+list is open, as the History panel does to leave Escape to the list.
+
+```clj
+[:> select* {:options options
+             :default-selected "all"
+             :on-change on-change
+             :on-open-change on-open-change}]
+```
+
 ## Usage guidelines (design)
 
 ### Where to use

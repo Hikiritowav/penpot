@@ -84,13 +84,14 @@
    [:placeholder {:optional true} [:maybe :string]]
    [:empty-to-end {:optional true} [:maybe :boolean]]
    [:on-change {:optional true} fn?]
+   [:on-open-change {:optional true} fn?]
    [:dropdown-alignment {:optional true} [:maybe [:enum :left :right]]]
    [:variant {:optional true} [:maybe [:enum "default" "ghost" "icon-only"]]]
    [:has-portal {:optional true} :boolean]])
 
 (mf/defc select*
   {::mf/schema schema:select}
-  [{:keys [options class disabled default-selected placeholder empty-to-end on-change variant wrapper-class dropdown-alignment has-portal] :rest props}]
+  [{:keys [options class disabled default-selected placeholder empty-to-end on-change on-open-change variant wrapper-class dropdown-alignment has-portal] :rest props}]
   (let [;; NOTE: we use mfu/bean here for transparently handle
         ;; options provide as clojure data structures or javascript
         ;; plain objects and lists.
@@ -270,6 +271,11 @@
     (mf/with-effect [default-selected options placeholder]
       (reset! selected-id*
               (get-selected-option-id options default-selected placeholder)))
+
+    (mf/with-effect [is-open on-open-change]
+      (when (and ^boolean is-open (fn? on-open-change))
+        (on-open-change true)
+        #(on-open-change false)))
 
     ;; Portal mode: click-outside + floating positioning
     (mf/with-effect [is-open has-portal]
