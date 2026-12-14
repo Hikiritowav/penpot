@@ -1298,7 +1298,7 @@ test.describe("Export menu controls", () => {
         .locator("[class*='exports__element-group']")
         .last();
       await pick(row.locator("[class*='exports__format-select']"), "JPG");
-      await pick(row.locator("[class*='exports__size-select']"), "2x");
+      await pick(row.locator("[class*='exports__size-select']"), "0.75x");
     }
   });
 });
