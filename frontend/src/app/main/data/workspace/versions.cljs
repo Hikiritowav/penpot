@@ -157,7 +157,9 @@
               ;; Keep historical content read-only until the restored file
               ;; has loaded, including when saving or loading fails.
               (rx/mapcat #(rx/of (clear-preview-state)
-                                 (dwpg/initialize-page file-id page-id))))
+                                 ;; Same page-id; paint may never fire.
+                                 (dwpg/initialize-page file-id page-id
+                                                       :wait-paint? false))))
 
          (rx/of (ntf/hide :tag :restore-dialog)
                 (dw/initialize-file team-id file-id)))))
@@ -251,7 +253,9 @@
         (let [file-id (:current-file-id state)
               page-id (:current-page-id state)]
           (rx/of (exit-preview-cleanup)
-                 (dwpg/initialize-page file-id page-id)))))))
+                 ;; Same page-id; paint may never fire.
+                 (dwpg/initialize-page file-id page-id
+                                       :wait-paint? false)))))))
 
 (defn- restore-version
   [id]
@@ -385,8 +389,9 @@
                   (apply-snapshot snapshot)
                   ;; Re-initialize the page to rebuild its search index
                   ;; and page-local state with the new snapshot
-                  ;; objects.
-                  (dwpg/initialize-page file-id page-id))))
+                  ;; objects. Same page-id; paint may never fire.
+                  (dwpg/initialize-page file-id page-id
+                                        :wait-paint? false))))
 
               (rx/catch (fn [err]
                           ;; On error roll back the read-only flag so the
