@@ -99,3 +99,16 @@
           (mod/drag* board 8 120 80)
           mod/commit*)
         render/to-full*)))
+
+(decl/defcase :large-board/move
+  (assoc case-opts
+         :description "Moves the board by sending one translation per preview, then commits."
+         :context :reuse
+         :reset scene/reset)
+  [rtx]
+  (let [board (snapshot/ref-id (:scene rtx) :board)]
+    (-> rtx
+        (mod/sequence
+          (mod/translate* board 8 120 80)
+          mod/commit*)
+        render/to-full*)))
