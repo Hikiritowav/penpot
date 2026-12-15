@@ -17,6 +17,8 @@
    [app.common.geom.point :as gpt]
    [app.common.geom.shapes :as gsh]
    [app.common.math :as mth]
+   [app.common.schema :as sm]
+   [app.common.uuid :as uuid]
    [benches.render-wasm.runtime.commands :refer [defcommand]]
    [benches.render-wasm.runtime.protocol :as protocol]))
 
@@ -88,8 +90,12 @@
 (defn- valid-gesture?
   [{:keys [hooks]} steps]
   (and (js/Number.isSafeInteger steps) (pos? steps)
-       (fn? (:propagate-modifiers hooks))
        (fn? (:apply-modifier-preview hooks))))
+
+(defn- valid-propagated-gesture?
+  [rtx steps]
+  (and (valid-gesture? rtx steps)
+       (fn? (get-in rtx [:hooks :propagate-modifiers]))))
 
 (defn- render-pose
   [hooks timestamp]
@@ -119,10 +125,11 @@
 (defn- gesture-evidence
   [rtx observations]
   {:end-ms (:end-ms (peek observations))
-   :metrics {:modifier/update-elapsed (mapv :update-ms observations)
-             :modifier/propagate-elapsed (mapv :propagate-ms observations)
-             :modifier/apply-preview-elapsed (mapv :apply-preview-ms observations)
-             :renderer/call-elapsed (mapv #(get-in % [:slice :duration-ms]) observations)}
+   :metrics (cond-> {:modifier/apply-preview-elapsed (mapv :apply-preview-ms observations)
+                     :renderer/call-elapsed (mapv #(get-in % [:slice :duration-ms]) observations)}
+              (contains? (first observations) :propagate-ms)
+              (assoc :modifier/update-elapsed (mapv :update-ms observations)
+                     :modifier/propagate-elapsed (mapv :propagate-ms observations)))
    :trace {:poses (mapv :slice observations)
            :snap-pixel (get rtx :snap-pixel false)
            :snap-ignore-axis (:snap-ignore-axis rtx)}})
@@ -157,10 +164,57 @@
   Leaves the final pose available to commit."
   {:async [complete _fail]}
   [rtx target steps dx dy]
-  {:pre [(valid-gesture? rtx steps)]}
+  {:pre [(valid-propagated-gesture? rtx steps)]}
   (run-gesture rtx target steps
                #(gmt/translate-matrix (* % dx) (* % dy))
                draw-propagated-pose complete))
+
+(defn- valid-translation?
+  [board dx dy]
+  (and (cfh/root-frame? board)
+       (uuid/zero? (:parent-id board))
+       (nil? (:layout board))
+       (number? dx)
+       (number? dy)
+       (let [{:keys [x1 y1 x2 y2]} (:selrect board)
+             x                     (js/Math.fround dx)
+             y                     (js/Math.fround dy)]
+         (and (not (and (zero? x) (zero? y)))
+              (<= sm/min-safe-int (+ x1 x) (+ x2 x) sm/max-safe-int)
+              (<= sm/min-safe-int (+ y1 y) (+ y2 y) sm/max-safe-int)))))
+
+(defn- draw-translation
+  [{:keys [hooks] :as rtx} transforms timestamp]
+  (let [now        (:now hooks)
+        rtx        (prepare-pose rtx transforms)
+        started-ms (now)
+        rtx        (apply-pose rtx)
+        applied-ms (now)
+        rendered   (render-pose hooks timestamp)]
+    [rtx (assoc rendered :apply-preview-ms (- applied-ms started-ms))]))
+
+(defn- expand-translation
+  [rtx]
+  (let [[target matrix] (get-in rtx [:modifier-update :preview 0])
+        objects         (get-in rtx [:scene :objects])
+        ids             (cfh/get-children-ids-with-self objects target)]
+    (assoc-in rtx [:modifier-update :transforms] (mapv (fn [id] [id matrix]) ids))))
+
+(defcommand translate
+  "Previews a nonzero translation of one top-level frame without layout.
+  Requires snapping off and a committed scene. Sends one transform per
+  frame and leaves the whole subtree ready to commit."
+  {:async [complete _fail]}
+  [rtx target steps dx dy]
+  {:pre [(valid-gesture? rtx steps)
+         (valid-translation? (get-in rtx [:scene :objects target]) dx dy)
+         (not (:snap-pixel rtx))
+         (nil? (:modifier-update rtx))]}
+  (run-gesture rtx target steps
+               #(gmt/translate-matrix (js/Math.fround (* % dx)) (js/Math.fround (* % dy)))
+               draw-translation
+               (fn [rtx evidence]
+                 (complete (expand-translation rtx) evidence))))
 
 (defn- resize-matrix
   [anchor sx sy fraction]
@@ -181,7 +235,7 @@
          (js/Number.isFinite (:y anchor))
          (positive-scale? sx)
          (positive-scale? sy)
-         (valid-gesture? rtx steps)]}
+         (valid-propagated-gesture? rtx steps)]}
   (run-gesture rtx target steps
                #(resize-matrix anchor sx sy %)
                draw-propagated-pose complete))
