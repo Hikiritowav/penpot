@@ -410,6 +410,51 @@ test.describe("Measures controls", () => {
     ).toBeVisible();
     await expect(lock).toHaveScreenshot("measures-lock-on.png", shot);
   });
+
+  test("Shows the orientation buttons of a board", async ({ page }) => {
+    const workspace = new WorkspacePage(page);
+    await workspace.setupEmptyFile();
+    await workspace.mockRPC(/get\-file\?/, "workspace/get-file-9066.json");
+    await workspace.mockRPC(
+      "update-file?id=*",
+      "workspace/update-file-create-rect.json",
+    );
+    await workspace.goToWorkspace({
+      fileId: "e179d9df-de35-80bf-8005-283bbd5516b0",
+      pageId: "e179d9df-de35-80bf-8005-283bbd5516b1",
+    });
+    await workspace.clickLeafLayer("Board");
+
+    // The data-testid sits on the label that wraps each button, before and
+    // after.
+    const vertical = workspace.rightSidebar.getByTestId("size-vertical");
+    const horizontal = workspace.rightSidebar.getByTestId("size-horizontal");
+    // The presets row: presets list, orientation and fit content.
+    const presets = vertical.locator(
+      "xpath=ancestor::div[contains(@class, 'menus_measures__presets')][1]",
+    );
+    const shot = { maxDiffPixelRatio: 0, threshold: 0 };
+
+    await expect(vertical).toBeVisible();
+    await page.mouse.move(0, 0);
+    await expect(presets).toHaveScreenshot("measures-orientation.png", shot);
+
+    const selected = (await vertical.locator("input").isChecked())
+      ? horizontal
+      : vertical;
+    await selected.hover();
+    await expect(presets).toHaveScreenshot(
+      "measures-orientation-hover.png",
+      shot,
+    );
+
+    await selected.click();
+    await page.mouse.move(0, 0);
+    await expect(presets).toHaveScreenshot(
+      "measures-orientation-changed.png",
+      shot,
+    );
+  });
 });
 
 test.describe("Board tool orientation", () => {
